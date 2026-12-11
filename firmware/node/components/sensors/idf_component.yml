@@ -1,4 +1,4 @@
 ## 聚合组件本身不直接依赖第三方组件，
-## 具体驱动依赖分别写在 sensor_env / sensor_pm25 / sensor_power 的清单里。
+## 具体驱动依赖分别写在 sensor_aht20 / sensor_veml7700 / sensor_pm25 / sensor_power 的清单里。
 dependencies:
   idf: ">=5.4"

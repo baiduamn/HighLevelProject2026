@@ -74,6 +74,6 @@ direct_dependencies:
 - espressif/i2c_bus
 - idf
 - k0i05/esp_veml7700
-manifest_hash: 3ff47397231d0ab7df938d6b908a0fbbc34d827a5c24fe912f1063c87990f519
+manifest_hash: 536ed0d0d11a9ba137b87d40de9126f337dc095bf9d2a346789955ec74486280
 target: esp32s3
 version: 2.0.0

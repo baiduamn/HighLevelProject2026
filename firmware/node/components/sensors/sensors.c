@@ -2,19 +2,38 @@
 
 #include <string.h>
 
+#include "sdkconfig.h"
+
 #include "esp_log.h"
 
-#include "sensor_env.h"
+#include "sensor_aht20.h"
 #include "sensor_pm25.h"
 #include "sensor_power.h"
+#include "sensor_veml7700.h"
+
+/* AHT20 和 VEML7700 各走一路 I2C，端口不能相同 */
+#if CONFIG_SENSOR_AHT20_I2C_PORT == CONFIG_SENSOR_VEML_I2C_PORT
+#error "AHT20 and VEML7700 must use different I2C ports"
+#endif
 
 static const char *TAG = "sensors";
 
 esp_err_t sensors_init(sensor_role_t role)
 {
     if (role == SENSOR_ROLE_ENV) {
-        return sensor_env_init();
+        esp_err_t err = sensor_aht20_init();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "AHT20 init failed: %s", esp_err_to_name(err));
+            return err;
+        }
+        err = sensor_veml7700_init();
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "VEML7700 init failed (%s), lux will be 0",
+                     esp_err_to_name(err));
+        }
+        return ESP_OK;
     }
+
     if (role == SENSOR_ROLE_POWER) {
         esp_err_t e1 = sensor_pm25_init();
         esp_err_t e2 = sensor_power_init();
@@ -25,6 +44,7 @@ esp_err_t sensors_init(sensor_role_t role)
         }
         return ESP_OK;
     }
+
     ESP_LOGE(TAG, "unknown role %d", (int)role);
     return ESP_ERR_INVALID_ARG;
 }
@@ -39,10 +59,13 @@ esp_err_t sensors_read(sensor_role_t role, SensorData_t *out)
 
     if (role == SENSOR_ROLE_ENV) {
         float temp = 0.0f, humi = 0.0f, lux = 0.0f;
-        esp_err_t err = sensor_env_read(&temp, &humi, &lux);
-        if (err != ESP_OK) {
-            return err;
+        esp_err_t aht_err = sensor_aht20_read(&temp, &humi);
+        esp_err_t lux_err = sensor_veml7700_read(&lux);
+
+        if (aht_err != ESP_OK && lux_err != ESP_OK) {
+            return ESP_FAIL;
         }
+
         out->values[0] = temp;
         out->values[1] = humi;
         out->values[2] = lux;

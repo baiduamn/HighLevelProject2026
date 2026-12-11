@@ -5,7 +5,7 @@
 - **hub（主机）**：CO5300 460×460 QSPI 屏 + CST820 触摸 + LVGL 9，
   负责显示、MQTT 上报、SMTP 邮件告警、Wi-Fi 维护。
 - **node（从机）**：按角色采集传感器并周期上报。两个角色：
-  - **ENV**：AHT20 温湿度 + VEML7700 光照
+  - **ENV**：AHT20 温湿度（I2C0）+ VEML7700 光照（I2C1，各自独立总线）
   - **POWER**：DC01 PM2.5 + LTC4150 电量
 
 > 硬件平台统一为 **ESP32-S3**，不再维护 ESP32-C3。
@@ -58,7 +58,8 @@ highLevelProject/
 │   ├── node/                       # 从机固件（同一工程，两种角色）
 │   │   ├── components/
 │   │   │   ├── sensors/            # 聚合：按角色调度，不含具体驱动
-│   │   │   ├── sensor_env/         # AHT20 + VEML7700
+│   │   │   ├── sensor_aht20/       # AHT20（独占 I2C0）
+│   │   │   ├── sensor_veml7700/    # VEML7700（独占 I2C1）
 │   │   │   ├── sensor_pm25/        # DC01 PM2.5
 │   │   │   ├── sensor_power/       # LTC4150
 │   │   │   └── sensor_template/    # 自己写驱动的模板
@@ -84,8 +85,11 @@ highLevelProject/
 | 设备 | 角色 | 编号 | 传感器 | 屏 / 网络 |
 |---|---|---|---|---|
 | `firmware/hub` | 主机 | — | 无 | CO5300 460×460 + CST820 + Wi-Fi/MQTT/SMTP |
-| `firmware/node` (ENV) | 环境从机 | 1 | AHT20、VEML7700 | — |
+| `firmware/node` (ENV) | 环境从机 | 1 | AHT20（I2C0）、VEML7700（I2C1） | — |
 | `firmware/node` (POWER) | 电力从机 | 2 | DC01 PM2.5、LTC4150 | — |
+
+> AHT20 和 VEML7700 **各用一路独立 I2C**，不共用总线，方便分开接线和更换。
+> 默认 AHT20：I2C0 / SDA 41 / SCL 42；VEML7700：I2C1 / SDA 38 / SCL 39。
 
 - 主机管脚集中在 [`firmware/hub/main/config/pinmap.h`](firmware/hub/main/config/pinmap.h)：
   LCD QSPI、触摸 I2C1、状态灯、告警输出。
@@ -141,7 +145,8 @@ highLevelProject/
 | 工程 | 依赖 | 声明位置 |
 |---|---|---|
 | hub | `esp_lvgl_adapter 0.4.*`、`lvgl >=9`、`esp_lcd_co5300 2.0.*` | `firmware/hub/main/idf_component.yml` |
-| node | `aht20 ^2.0.0`、`esp_veml7700 ^1.2.7`、`i2c_bus ^1` | `firmware/node/components/sensor_env/idf_component.yml` |
+| node | `aht20 ^2.0.0`、`i2c_bus ^1` | `firmware/node/components/sensor_aht20/idf_component.yml` |
+| node | `esp_veml7700 ^1.2.7`、`i2c_bus ^1` | `firmware/node/components/sensor_veml7700/idf_component.yml` |
 
 - `managed_components/` 由构建生成，**不提交**。
 - `dependencies.lock` **要提交**，用来锁死版本。
@@ -223,7 +228,8 @@ I (xxx) app_main: == tasks created: espnow, dproc (network disabled) ==
 
 ```
 I (xxx) node: node starting: id=1 role=1
-I (xxx) sensor_env: AHT20 ready: I2C0 SDA=41 SCL=42 addr=0x38
+I (xxx) sensor_aht20: AHT20 ready: I2C0 SDA=41 SCL=42 addr=0x38
+I (xxx) sensor_veml: VEML7700 ready: I2C1 SDA=38 SCL=39 addr=0x10
 ```
 
 电力从机：
@@ -249,17 +255,19 @@ I (xxx) sensor_power: LTC4150 ready: INT=6 POL=7, 5859 pulses/Ah
 - 只在 `.c` 里用到的依赖写 `PRIV_REQUIRES`。
 - I2C/SPI 传输是阻塞的，不要放在中断或 ESP-NOW 回调里。
 
-当前三个驱动各自是独立组件：
+当前四个驱动各自是独立组件：
 
 ```
 firmware/node/components/
-├── sensor_env/       # AHT20 + VEML7700
-├── sensor_pm25/      # DC01
-├── sensor_power/     # LTC4150
+├── sensor_aht20/     # AHT20（I2C0）
+├── sensor_veml7700/  # VEML7700（I2C1）
+├── sensor_pm25/      # DC01（UART1）
+├── sensor_power/     # LTC4150（GPIO）
 └── sensors/          # 只有聚合：sensors_init() / sensors_read()
 ```
 
-`sensors` 的 `CMakeLists.txt` 通过 `PRIV_REQUIRES sensor_env sensor_pm25 sensor_power`
+`sensors` 的 `CMakeLists.txt` 通过
+`PRIV_REQUIRES sensor_aht20 sensor_veml7700 sensor_pm25 sensor_power`
 调用它们；`main` 只依赖 `sensors`，不直接依赖任何驱动。
 
 ---

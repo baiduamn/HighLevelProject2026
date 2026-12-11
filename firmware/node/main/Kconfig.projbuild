@@ -42,30 +42,52 @@ menu "ESP-NOW 从机配置"
         depends on NODE_LED_TYPE_GPIO
         default n
 
-    menu "环境节点（AHT20 + VEML7700）"
+    menu "环境节点（AHT20）"
 
-        config SENSOR_I2C_PORT
-            int "I2C 端口"
+        config SENSOR_AHT20_I2C_PORT
+            int "AHT20 I2C 端口"
             range 0 1
             default 0
 
-        config SENSOR_I2C_SDA
-            int "I2C SDA GPIO"
+        config SENSOR_AHT20_SDA
+            int "AHT20 I2C SDA GPIO"
             range 0 48
             default 41
 
-        config SENSOR_I2C_SCL
-            int "I2C SCL GPIO"
+        config SENSOR_AHT20_SCL
+            int "AHT20 I2C SCL GPIO"
             range 0 48
             default 42
 
-        config SENSOR_I2C_CLK_HZ
-            int "I2C 时钟 (Hz)"
+        config SENSOR_AHT20_CLK_HZ
+            int "AHT20 I2C 时钟 (Hz)"
             default 100000
 
         config SENSOR_AHT20_ADDR
             hex "AHT20 地址"
             default 0x38
+    endmenu
+
+    menu "环境节点（VEML7700）"
+
+        config SENSOR_VEML_I2C_PORT
+            int "VEML7700 I2C 端口（必须与 AHT20 不同）"
+            range 0 1
+            default 1
+
+        config SENSOR_VEML_SDA
+            int "VEML7700 I2C SDA GPIO"
+            range 0 48
+            default 38
+
+        config SENSOR_VEML_SCL
+            int "VEML7700 I2C SCL GPIO"
+            range 0 48
+            default 39
+
+        config SENSOR_VEML_CLK_HZ
+            int "VEML7700 I2C 时钟 (Hz)"
+            default 100000
     endmenu
 
     menu "电力节点（DC01 + LTC4150）"
