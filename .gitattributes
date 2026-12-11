@@ -1,0 +1,27 @@
+# 统一换行符，避免 Windows / Git Bash / Linux 之间互相踩坑。
+# 默认所有文本文件用 LF；.bat / .cmd 必须是 CRLF，否则 cmd.exe 解析会出问题。
+
+*       text=auto eol=lf
+
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+*.c     text eol=lf
+*.h     text eol=lf
+*.cpp   text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.csv   text eol=lf
+*.sh    text eol=lf
+
+sdkconfig.defaults text eol=lf
+
+# 二进制资源不做换行转换
+*.bin   binary
+*.elf   binary
+*.zip   binary
+*.png   binary
+*.jpg   binary
+*.step  binary
+*.stl   binary

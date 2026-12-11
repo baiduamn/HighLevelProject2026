@@ -1,0 +1,16 @@
+## 主机依赖：显示 + LVGL + 触摸。传感器全部在从机，主机不再引用。
+dependencies:
+  idf:
+    version: '>=5.5.0'
+
+  espressif/esp_lvgl_adapter:
+    version: 0.4.*
+    public: true
+
+  lvgl/lvgl:
+    version: '>=9.0.0'
+    public: true
+
+  espressif/esp_lcd_co5300:
+    version: 2.0.*
+    public: true

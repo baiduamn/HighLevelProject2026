@@ -1,7 +1,0 @@
-﻿# ESP-IDF Partition Table（单 app 分区，去掉 OTA/SPIFFS）
-# nvs 偏移保持 0x9000 不变，WiFi/MQTT/SMTP 的 NVS 凭据跨烧录保留。
-# Name, Type, SubType, Offset, Size, Flags
-nvs,data,nvs,0x9000,0x6000,
-phy_init,data,phy,0xf000,0x1000,
-factory,app,factory,0x10000,4M,
-coredump,data,coredump,0x410000,0x10000,

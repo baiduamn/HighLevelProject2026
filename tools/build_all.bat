@@ -35,16 +35,39 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Optional argument: build only one project (incremental day-to-day use)
+if /i "%~1"=="hub"  goto :build_hub
+if /i "%~1"=="node" goto :build_node
+if not "%~1"=="" goto :bad_arg
+
 call :build_one firmware\hub  esp32s3
 if errorlevel 1 goto :fail
 call :build_one firmware\node esp32s3
 if errorlevel 1 goto :fail
+goto :done
 
+:build_hub
+call :build_one firmware\hub esp32s3
+if errorlevel 1 goto :fail
+goto :done
+
+:build_node
+call :build_one firmware\node esp32s3
+if errorlevel 1 goto :fail
+goto :done
+
+:done
 echo.
-echo ===== All projects built successfully =====
+echo ===== Build finished =====
 echo   Firmware: ^<project^>\build\merged.bin
 pause
 exit /b 0
+
+:bad_arg
+echo [FAIL] Unknown target: %~1
+echo        Usage: build_all.bat [hub^|node]
+pause
+exit /b 1
 
 :build_one
 echo.

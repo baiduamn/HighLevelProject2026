@@ -1,0 +1,6 @@
+# ESP32-S3 从机分区表（4MB Flash）
+# 从机只有 ESP-NOW + 传感器，2MB app 足够留足余量。
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+phy_init, data, phy,     0xf000,   0x1000,
+factory,  app,  factory, 0x10000,  0x200000,

@@ -8,13 +8,11 @@
 #include "esp_netif.h"
 #include "esp_now.h"
 #include "esp_wifi.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "nvs_flash.h"
 
 static const char *TAG = "espnow_link";
 
-static const uint8_t s_broadcast_mac[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static const uint8_t s_broadcast[6] = ESPNOW_BROADCAST_ADDR;
 static espnow_link_rx_cb_t s_rx_cb = NULL;
 
 static esp_err_t nvs_init(void)
@@ -27,32 +25,49 @@ static esp_err_t nvs_init(void)
     return err;
 }
 
-static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int data_len)
+static esp_err_t ensure_peer(const uint8_t mac[6])
 {
-    if (s_rx_cb == NULL || info == NULL || data == NULL) {
-        return;
+    if (esp_now_is_peer_exist(mac)) {
+        return ESP_OK;
     }
-    if (data_len < (int)sizeof(espnow_packet_t)) {
-        return;
-    }
-
-    const espnow_packet_t *packet = (const espnow_packet_t *)data;
-    if (packet->magic != ESPNOW_LINK_MAGIC || packet->version != ESPNOW_LINK_VERSION) {
-        return;
-    }
-
-    /* 回调运行在 Wi-Fi 任务中：这里只做过滤并转交给上层 */
-    s_rx_cb(packet, info->src_addr);
+    esp_now_peer_info_t peer = {
+        .channel = ESPNOW_CHANNEL,
+        .ifidx   = WIFI_IF_STA,
+        .encrypt = false,
+    };
+    memcpy(peer.peer_addr, mac, ESP_NOW_ETH_ALEN);
+    return esp_now_add_peer(&peer);
 }
 
-static void espnow_send_cb(const esp_now_send_info_t *tx_info, esp_now_send_status_t status)
+static esp_err_t send_frame(const uint8_t dst_mac[6], espnow_frame_t *frame)
 {
-    if (tx_info == NULL) {
+    espnow_frame_finalize(frame);
+
+    const uint8_t *dst = s_broadcast;
+    if (dst_mac != NULL) {
+        esp_err_t err = ensure_peer(dst_mac);
+        if (err != ESP_OK) {
+            return err;
+        }
+        dst = dst_mac;
+    }
+    return esp_now_send(dst, (const uint8_t *)frame, sizeof(*frame));
+}
+
+/* 运行在 Wi-Fi 任务：只做校验和转发，绝不阻塞 */
+static void espnow_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len)
+{
+    if (info == NULL || data == NULL || s_rx_cb == NULL) {
         return;
     }
-    if (status != ESP_NOW_SEND_SUCCESS) {
-        ESP_LOGD(TAG, "Send failed: " MACSTR, MAC2STR(tx_info->des_addr));
+
+    espnow_frame_t frame;
+    memcpy(&frame, data, sizeof(frame));
+    if (!espnow_frame_valid(&frame, (size_t)len)) {
+        return;
     }
+
+    s_rx_cb(&frame, info->src_addr);
 }
 
 esp_err_t espnow_link_init(void)
@@ -64,40 +79,40 @@ esp_err_t espnow_link_init(void)
     }
 
     ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
+    esp_err_t ev = esp_event_loop_create_default();
+    if (ev != ESP_OK && ev != ESP_ERR_INVALID_STATE) {
+        return ev;
+    }
+    if (esp_netif_get_handle_from_ifkey("WIFI_STA_DEF") == NULL) {
+        esp_netif_create_default_wifi_sta();
+    }
 
     wifi_init_config_t wifi_cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&wifi_cfg));
+    err = esp_wifi_init(&wifi_cfg);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_start());
-    /* 不连接路由器，固定信道保证所有设备能在同一信道收发 */
-    ESP_ERROR_CHECK(esp_wifi_set_channel(ESPNOW_LINK_CHANNEL, WIFI_SECOND_CHAN_NONE));
-    /* 关闭省电，降低接收延迟（设备由 USB 供电，无需省电） */
+    err = esp_wifi_start();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
+    ESP_ERROR_CHECK(esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE));
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
-    ESP_ERROR_CHECK(esp_now_init());
-    ESP_ERROR_CHECK(esp_now_register_recv_cb(espnow_recv_cb));
-    ESP_ERROR_CHECK(esp_now_register_send_cb(espnow_send_cb));
-
-    if (!esp_now_is_peer_exist(s_broadcast_mac)) {
-        esp_now_peer_info_t peer = {
-            .channel = ESPNOW_LINK_CHANNEL,
-            .ifidx = WIFI_IF_STA,
-            .encrypt = false,
-        };
-        memcpy(peer.peer_addr, s_broadcast_mac, ESP_NOW_ETH_ALEN);
-        ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+    err = esp_now_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
     }
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(espnow_recv_cb));
+    ESP_ERROR_CHECK(ensure_peer(s_broadcast));
 
     uint8_t mac[6];
-    err = esp_wifi_get_mac(WIFI_IF_STA, mac);
-    if (err == ESP_OK) {
-        ESP_LOGI(TAG, "Local Wi-Fi MAC: " MACSTR ", ESP-NOW channel: %d",
-                 MAC2STR(mac), ESPNOW_LINK_CHANNEL);
+    if (esp_wifi_get_mac(WIFI_IF_STA, mac) == ESP_OK) {
+        ESP_LOGI(TAG, "Local MAC: " MACSTR ", channel: %d",
+                 MAC2STR(mac), ESPNOW_CHANNEL);
     }
-
     return ESP_OK;
 }
 
@@ -107,30 +122,38 @@ esp_err_t espnow_link_set_rx_cb(espnow_link_rx_cb_t cb)
     return ESP_OK;
 }
 
-esp_err_t espnow_link_send_press(uint8_t device_id, uint16_t seq, int repeats, uint32_t gap_ms)
+esp_err_t espnow_link_send_telemetry(uint8_t node_id, uint8_t role, uint16_t seq,
+                                     const SensorData_t *data)
 {
-    if (repeats < 1) {
-        repeats = 1;
+    espnow_frame_t frame;
+    if (!espnow_encode_telemetry(node_id, role, seq, data, &frame)) {
+        return ESP_ERR_INVALID_ARG;
     }
+    return send_frame(NULL, &frame);
+}
 
-    espnow_packet_t packet = {
-        .magic = ESPNOW_LINK_MAGIC,
-        .version = ESPNOW_LINK_VERSION,
-        .device_id = device_id,
-        .event = ESPNOW_EVENT_PRESS,
-        .seq = seq,
-        .reserved = 0,
-    };
+esp_err_t espnow_link_send_cmd(const uint8_t dst_mac[6], uint8_t cmd, int32_t arg)
+{
+    espnow_frame_t frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.type = ESPNOW_MSG_CMD;
+    frame.len  = sizeof(cmd_payload_t);
 
-    for (int i = 0; i < repeats; i++) {
-        esp_err_t err = esp_now_send(s_broadcast_mac, (const uint8_t *)&packet, sizeof(packet));
-        if (err != ESP_OK) {
-            return err;
-        }
-        if (i + 1 < repeats) {
-            vTaskDelay(pdMS_TO_TICKS(gap_ms));
-        }
-    }
+    cmd_payload_t payload = { .cmd = cmd, .arg = arg };
+    memcpy(frame.payload, &payload, sizeof(payload));
 
-    return ESP_OK;
+    return send_frame(dst_mac, &frame);
+}
+
+esp_err_t espnow_link_send_ack(const uint8_t dst_mac[6], uint8_t cmd, int32_t status)
+{
+    espnow_frame_t frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.type = ESPNOW_MSG_ACK;
+    frame.len  = sizeof(cmd_payload_t);
+
+    cmd_payload_t payload = { .cmd = cmd, .arg = status };
+    memcpy(frame.payload, &payload, sizeof(payload));
+
+    return send_frame(dst_mac, &frame);
 }

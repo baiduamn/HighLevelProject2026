@@ -35,6 +35,11 @@ flash_args
 *.code-workspace
 *.swp
 
+# ---------- 日志 / 临时文件 ----------
+*.log
+/log.txt
+*.tmp
+
 # ---------- 操作系统垃圾 ----------
 Thumbs.db
 desktop.ini

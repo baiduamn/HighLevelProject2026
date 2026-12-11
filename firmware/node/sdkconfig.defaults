@@ -1,17 +1,30 @@
-# 从机固件目标芯片
-CONFIG_IDF_TARGET="esp32s3"
+# ============================================================
+# 从机 IDF 配置：ESP-NOW + 传感器
+# ============================================================
 
-# Flash：S3 模组最小 4MB
+# ---- 目标芯片 / Flash ----
+CONFIG_IDF_TARGET="esp32s3"
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
-# 从机编号：烧到不同从机时改成 1 ~ 8
+# ---- 自定义分区表：app 2MB ----
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# ---- 角色：默认环境节点；电力节点把这一行换成 CONFIG_NODE_ROLE_POWER=y ----
+CONFIG_NODE_ROLE_ENV=y
+
+# ---- 编号与上报 ----
 CONFIG_NODE_DEVICE_ID=1
+CONFIG_NODE_REPORT_PERIOD_MS=2000
 
-# 默认使用板载 BOOT 按键（GPIO0，按下接地）
-CONFIG_NODE_BUTTON_GPIO=0
-CONFIG_NODE_BUTTON_ACTIVE_LOW=y
-
-# 板载 WS2812（ESP32-S3-DevKitC-1，GPIO48）
+# ---- 状态灯 ----
 CONFIG_NODE_LED_TYPE_WS2812=y
 CONFIG_NODE_LED_GPIO=48
+
+# ---- 环境节点默认值（AHT20 + VEML7700）----
+CONFIG_SENSOR_I2C_PORT=0
+CONFIG_SENSOR_I2C_SDA=41
+CONFIG_SENSOR_I2C_SCL=42
+CONFIG_SENSOR_I2C_CLK_HZ=100000
+CONFIG_SENSOR_AHT20_ADDR=0x38
