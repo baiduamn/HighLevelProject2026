@@ -7,6 +7,7 @@ idf_component_register(
         "core/alert.c"
         "core/api/ui_api.c"
         "comm/espnow_link.c"
+        "comm/node_monitor.c"
         "comm/ingress.c"
         "drivers/display/display_lvgl.c"
         "drivers/net/wifi_keepalive.c"

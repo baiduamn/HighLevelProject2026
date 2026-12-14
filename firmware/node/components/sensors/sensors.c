@@ -78,15 +78,19 @@ esp_err_t sensors_read(sensor_role_t role, SensorData_t *out)
         power_data_t pw;
 
         sensor_pm25_poll();
-        if (sensor_pm25_read(&pm) != ESP_OK) {
-            return ESP_ERR_INVALID_STATE;
+
+        /* PM2.5 未接 / 还没出帧时不阻断整帧上报，pm25 填 0；
+         * LTC4150 初始化成功后始终可读（无脉冲时电量/电流为 0）。 */
+        bool has_pm25 = (sensor_pm25_read(&pm) == ESP_OK);
+        if (!has_pm25) {
+            memset(&pm, 0, sizeof(pm));
         }
         if (sensor_power_read(&pw) != ESP_OK) {
             return ESP_ERR_INVALID_STATE;
         }
 
         out->values[0] = (float)pm.pm25_ugm3;
-        out->values[1] = (float)pw.charge_mah;
+        out->values[1] = pw.charge_mah;
         out->values[2] = pw.current_ma;
         out->n_values  = 3;
         return ESP_OK;

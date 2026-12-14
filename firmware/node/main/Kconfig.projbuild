@@ -121,6 +121,14 @@ menu "ESP-NOW 从机配置"
             range 0 48
             default 7
 
+        config SENSOR_LTC_CLR_GPIO
+            int "LTC4150 CLR GPIO（-1 = 不控制，改用 CLR-INT 短接）"
+            range -1 48
+            default 5
+            help
+                INT 是锁存输出，必须拉低 CLR 至少 20us 才会复位。
+                接一个空闲 GPIO 由驱动自动清除；如果模块已把 CLR 和 INT 短接，设为 -1。
+
         config SENSOR_LTC_PULSES_PER_AH
             int "每 Ah 脉冲数（0.05Ω 采样电阻为 5859）"
             default 5859

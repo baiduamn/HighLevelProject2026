@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 typedef struct {
-    int32_t  charge_mah;        /* 累计净电荷，正=净充电 */
+    float    charge_mah;        /* 累计净电荷 mAh（小数），正=净充电 */
     float    current_ma;        /* 最近两次脉冲估算的电流 */
     uint32_t pulses_charge;
     uint32_t pulses_discharge;

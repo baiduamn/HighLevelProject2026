@@ -61,6 +61,7 @@ typedef enum {
  *   POWER : [0]=PM2.5(ug/m3) [1]=净电荷(mAh) [2]=电流(mA)
  */
 typedef struct {
+    uint8_t       node_id;      /* 来自帧头的从机编号 1 ~ 8 */
     uint8_t       src_mac[6];
     sensor_type_t type;
     uint16_t      seq;
@@ -80,8 +81,8 @@ typedef struct {
 
 typedef struct {
     uint16_t pm25_ugm3;      /* PM2.5 浓度 */
-    int32_t  charge_mah;     /* 净电荷 mAh，正=充电 */
-    int16_t  current_ma_x10; /* 电流 ×10 */
+    int32_t  charge_uah;     /* 净电荷 µAh，正=充电（1 脉冲 ≈ 170.7µAh） */
+    int16_t  current_ma_x10; /* 窗口平均电流 ×10 */
     uint16_t flags;
 } power_payload_t;
 

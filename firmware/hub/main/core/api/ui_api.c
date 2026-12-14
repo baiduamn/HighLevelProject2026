@@ -11,6 +11,7 @@
 #include "core/data_process.h"
 #include "core/alert.h"
 #include "comm/espnow_link.h"
+#include "comm/node_monitor.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -50,6 +51,7 @@ esp_err_t ui_api_get_snapshot(ui_status_t *out)
     out->mqtt_connected = mqtt_is_connected();
     out->alarm_active   = alert_is_active();
     out->peer_count     = espnow_link_get_peer_count();
+    out->node_online_mask = node_monitor_online_mask();
     out->has_latest     = (data_process_get_latest(&out->latest) == ESP_OK);
     return ESP_OK;
 }

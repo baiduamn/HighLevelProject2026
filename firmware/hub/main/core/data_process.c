@@ -37,6 +37,7 @@ static char *data_process_build_json(const SensorData_t *s)
              s->src_mac[0], s->src_mac[1], s->src_mac[2],
              s->src_mac[3], s->src_mac[4], s->src_mac[5]);
     cJSON_AddStringToObject(root, "src", mac);
+    cJSON_AddNumberToObject(root, "node", s->node_id);
     cJSON_AddNumberToObject(root, "type", s->type);
     cJSON_AddNumberToObject(root, "seq", s->seq);
     cJSON_AddNumberToObject(root, "ts", (double)s->ts_ms);
@@ -84,9 +85,22 @@ void data_process_task(void *pvParameters)
             xSemaphoreGive(s_latest_lock);
             ui_api_notify(UI_EV_SENSOR);   /* 通知 UI：有新数据可刷 */
 
-            ESP_LOGI(TAG, "[proc] type=%d seq=%u v0=%.2f v1=%.2f",
-                     (int)snap.type, (unsigned)snap.seq,
-                     (double)snap.values[0], (double)snap.values[1]);
+            if (snap.type == SENSOR_TYPE_ENV) {
+                ESP_LOGI(TAG, "[ENV] node=%u seq=%u temp=%.2f C humi=%.2f %%RH lux=%.0f",
+                         (unsigned)snap.node_id, (unsigned)snap.seq,
+                         (double)snap.values[0], (double)snap.values[1],
+                         (double)snap.values[2]);
+            } else if (snap.type == SENSOR_TYPE_POWER) {
+                ESP_LOGI(TAG, "[POWER] node=%u seq=%u pm25=%.0f ug/m3 charge=%.3f mAh current=%.1f mA",
+                         (unsigned)snap.node_id, (unsigned)snap.seq,
+                         (double)snap.values[0], (double)snap.values[1],
+                         (double)snap.values[2]);
+            } else {
+                ESP_LOGI(TAG, "[type=%d] node=%u seq=%u v0=%.2f v1=%.2f v2=%.2f",
+                         (int)snap.type, (unsigned)snap.node_id, (unsigned)snap.seq,
+                         (double)snap.values[0], (double)snap.values[1],
+                         (double)snap.values[2]);
+            }
 
 #if NET_ENABLE
             /* 在线时打包 JSON 上行；离线时直接丢弃（断网续传暂未实现） */

@@ -65,7 +65,7 @@ bool espnow_encode_telemetry(uint8_t node_id, uint8_t role, uint16_t seq,
     } else if (role == NODE_ROLE_POWER) {
         power_payload_t p = { 0 };
         p.pm25_ugm3      = (uint16_t)lroundf(data->values[0]);
-        p.charge_mah     = (int32_t)lroundf(data->values[1]);
+        p.charge_uah     = (int32_t)lroundf(data->values[1] * 1000.0f);
         p.current_ma_x10 = (int16_t)lroundf(data->values[2] * 10.0f);
         memcpy(out->payload, &p, sizeof(p));
         out->len = (uint8_t)sizeof(p);
@@ -84,8 +84,9 @@ bool espnow_decode_telemetry(const espnow_frame_t *frame, SensorData_t *out)
     }
 
     memset(out, 0, sizeof(*out));
-    out->type = (sensor_type_t)frame->role;
-    out->seq  = frame->seq;
+    out->node_id = frame->node_id;
+    out->type    = (sensor_type_t)frame->role;
+    out->seq     = frame->seq;
 
     if (frame->role == NODE_ROLE_ENV) {
         env_payload_t p;
@@ -104,7 +105,7 @@ bool espnow_decode_telemetry(const espnow_frame_t *frame, SensorData_t *out)
         }
         memcpy(&p, frame->payload, sizeof(p));
         out->values[0] = (float)p.pm25_ugm3;
-        out->values[1] = (float)p.charge_mah;
+        out->values[1] = p.charge_uah / 1000.0f;
         out->values[2] = p.current_ma_x10 / 10.0f;
         out->n_values  = 3;
     } else {

@@ -91,6 +91,14 @@ highLevelProject/
 > AHT20 和 VEML7700 **各用一路独立 I2C**，不共用总线，方便分开接线和更换。
 > 默认 AHT20：I2C0 / SDA 41 / SCL 42；VEML7700：I2C1 / SDA 38 / SCL 39。
 
+> **POWER 节点 LTC4150**：`INT` → GPIO6、`POL` → GPIO7、`CLR` → GPIO5。
+> INT 是锁存输出，驱动每次中断后会把 CLR 拉低 25µs 清除，所以不需要把 CLR 和 INT 短接。
+> 如果模块已经短接了 CLR-INT，把 Kconfig 的 `SENSOR_LTC_CLR_GPIO` 改成 `-1`。
+
+> **当前没有屏幕**：`firmware/hub/main/config/app_config.h` 里 `DISPLAY_ENABLE=0`，
+> 主机不初始化 LCD/触摸，只做 ESP-NOW 接收 + 串口打印收到的数据。
+> 接上 CO5300 屏后把它改成 1 即可启用显示。
+
 - 主机管脚集中在 [`firmware/hub/main/config/pinmap.h`](firmware/hub/main/config/pinmap.h)：
   LCD QSPI、触摸 I2C1、状态灯、告警输出。
 - 从机管脚集中在 `idf.py menuconfig` → `ESP-NOW 从机配置`，也可直接改
@@ -124,7 +132,7 @@ highLevelProject/
 | 类型 | 字段 |
 |---|---|
 | ENV 遥测 | `temp_c_x100 (i16)`、`humi_rh_x100 (u16)`、`lux (u16)` |
-| POWER 遥测 | `pm25_ugm3 (u16)`、`charge_mah (i32)`、`current_ma_x10 (i16)`、`flags (u16)` |
+| POWER 遥测 | `pm25_ugm3 (u16)`、`charge_uah (i32)`、`current_ma_x10 (i16)`、`flags (u16)` |
 | CMD / ACK | `cmd (u8)`、`arg / status (i32)` |
 
 命令字：`SET_INTERVAL(0x01)`、`REBOOT(0x02)`。
@@ -220,9 +228,27 @@ PSRAM 初始化失败，把 `CONFIG_SPIRAM_MODE_OCT` 改成 `CONFIG_SPIRAM_MODE_
 ```
 I (xxx) app_main: == ESP32 gateway boot ==
 I (xxx) espnow_link: ESP-NOW ready (proto v2, channel=1)
-I (xxx) display: init start (CO5300 QSPI 460x460 + CST820 + LVGL9)
 I (xxx) app_main: == tasks created: espnow, dproc (network disabled) ==
 ```
+
+收到从机数据后，主机串口会打印（`data_proc` 标签）：
+
+```
+I (xxx) data_proc: [ENV] node=1 seq=5 temp=25.30 C humi=55.20 %RH lux=320
+I (xxx) data_proc: [POWER] node=2 seq=3 pm25=0 ug/m3 charge=-0.171 mAh current=-40.0 mA
+```
+
+主机还会按节点跟踪在线状态（`node_monitor` 标签），超过 10 秒收不到某节点就判离线：
+
+```
+I (xxx) node_monitor: [ONLINE]  node 1 (ENV) mac=7c:0c:5f:59:aa:70
+I (xxx) node_monitor: [ONLINE]  node 2 (POWER) mac=...
+W (xxx) node_monitor: [OFFLINE] node 2 (POWER) mac=...
+I (xxx) node_monitor: [STATUS] node 1 (ENV): ONLINE
+I (xxx) node_monitor: [STATUS] node 2 (POWER): OFFLINE
+```
+
+`[ONLINE]`/`[OFFLINE]` 在状态变化时打印；`[STATUS]` 每 10 秒打印一次在线汇总。
 
 环境从机：
 
@@ -237,7 +263,7 @@ I (xxx) sensor_veml: VEML7700 ready: I2C1 SDA=38 SCL=39 addr=0x10
 ```
 I (xxx) node: node starting: id=2 role=2
 I (xxx) sensor_pm25: DC01 ready: UART1 TX=17 RX=18 baud=9600
-I (xxx) sensor_power: LTC4150 ready: INT=6 POL=7, 5859 pulses/Ah
+I (xxx) sensor_power: LTC4150 ready: INT=6 POL=7 CLR=5, 5859 pulses/Ah
 ```
 
 ---
@@ -280,6 +306,8 @@ firmware/node/components/
 | 主机收不到从机 | 确认同一信道（1）、协议版本一致、从机 `CONFIG_NODE_DEVICE_ID` 唯一 |
 | 两块从机被认成同一个 | 检查各自的角色和编号是否不同 |
 | 从机没数据 | 看从机串口是否打印传感器就绪；检查 Kconfig 管脚 |
+| `main_task: Returned from app_main()` 是不是挂了 | 不是。只结束 main_task，`espnow_link_task` / `data_process_task` 仍在运行 |
+| 启动提示 flash 16384k 与 binary 4096k 不一致 | 板子实际 16MB，当前按 4MB 配置；不影响使用，要用满改 `CONFIG_ESPTOOLPY_FLASHSIZE_16MB` |
 | 主机没有 Wi-Fi / MQTT 日志 | `app_config.h` 的 `NET_ENABLE` 默认是 0（刻意关闭） |
 | MQTT 连不上 | `NET_ENABLE=1` 后，把 `MQTT_BROKER_URI` 从占位符改成实际地址 |
 | 主从收不到 | 主从信道必须都是 1；启用了 Wi-Fi 时路由器也要固定在 1 信道 |

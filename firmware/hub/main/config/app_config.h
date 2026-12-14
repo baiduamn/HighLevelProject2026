@@ -36,7 +36,7 @@ extern "C" {
 #define TASK_PRIO_ALERT    2
 
 /* ================= 显示屏 (CO5300 QSPI) ================= */
-#define DISPLAY_ENABLE      1   /* 置 0 可 headless 编译，跳过屏驱初始化 */
+#define DISPLAY_ENABLE      0   /* 0 = 无屏模式，跳过 LCD/触摸初始化；接上屏幕后改 1 */
 #define DISPLAY_LCD_HOST    SPI2_HOST
 #define DISPLAY_PIXEL_CLK   (40 * 1000 * 1000)
 #define DISPLAY_H_RES       460

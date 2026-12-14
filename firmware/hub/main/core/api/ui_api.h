@@ -26,6 +26,7 @@ typedef struct {
     bool         alarm_active;
     bool         has_latest;      /* latest 是否有效 */
     uint8_t      peer_count;      /* 在册从机数 */
+    uint8_t      node_online_mask;/* bit0=node1 在线 ... bit7=node8 在线 */
     SensorData_t latest;          /* 最新一帧遥测 */
 } ui_status_t;
 

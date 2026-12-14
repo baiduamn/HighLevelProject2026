@@ -7,6 +7,7 @@
  */
 #include "comm/espnow_link.h"
 #include "comm/ingress.h"
+#include "comm/node_monitor.h"
 #include "core/api/ui_api.h"
 #include "config/app_config.h"
 
@@ -137,6 +138,7 @@ esp_err_t espnow_link_init(void)
     esp_now_add_peer(&peer);
 
     s_initialized = true;
+    node_monitor_init();
     ESP_LOGI(TAG, "ESP-NOW ready (proto v%u, channel=%d)", ESPNOW_PROTO_VER, ESPNOW_CHANNEL);
     return ESP_OK;
 }
@@ -221,6 +223,7 @@ void espnow_link_task(void *pvParameters)
 
             switch (item.frame.type) {
             case ESPNOW_MSG_TELEMETRY: {
+                node_monitor_touch(item.frame.node_id, item.frame.role, item.src_mac);
                 SensorData_t snap;
                 if (espnow_decode_telemetry(&item.frame, &snap)) {
                     memcpy(snap.src_mac, item.src_mac, sizeof(snap.src_mac));
@@ -239,6 +242,7 @@ void espnow_link_task(void *pvParameters)
                 break;
             }
             case ESPNOW_MSG_HEARTBEAT:
+                node_monitor_touch(item.frame.node_id, item.frame.role, item.src_mac);
                 ESP_LOGI(TAG, "heartbeat node_id=%u role=%u",
                          item.frame.node_id, item.frame.role);
                 break;
@@ -264,5 +268,7 @@ void espnow_link_task(void *pvParameters)
             ingress_push(INGRESS_SRC_ESP_NOW, &self);
         }
 #endif
+        /* 每秒调用一次：超时判离线 + 每 10 秒打印在线汇总 */
+        node_monitor_tick();
     }
 }
